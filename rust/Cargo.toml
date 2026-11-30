@@ -11,6 +11,8 @@ crate-type = [ "staticlib" ]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [dependencies]
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+ed25519-dalek = { version = "3.0.0", features = ["pem"] }
 fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "4eccb50d011146fbed20e133d33b22f3c27292e7", default-features = false, features = ["lfn", "alloc"], optional = true }
 sha1_smol = { version = "1.0.1" }
 uuid = { version = "1.23", default-features = false, optional = true }
