@@ -9,13 +9,35 @@ use alloc::vec::Vec;
 use core::ffi::{c_char, c_int, c_void, CStr};
 use fatfs::{FileSystem, FsOptions, Read, Seek, SeekFrom};
 use uuid::Uuid;
+use alloc::string::String;
+use ed25519_dalek::{pkcs8::DecodePublicKey, Verifier};
+use base64::prelude::*;
+
+#[derive(Debug)]
+pub enum KeyType {
+    Ed25519,
+}
+
+impl KeyType {
+    fn from(keytype: &str) -> Result<KeyType, Error> {
+        match str::to_lowercase(keytype).as_ref() {
+            "ed25519" => Ok(KeyType::Ed25519),
+            _ => Err(Error::UnsupportedKeyType),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum Error {
     FATError(fatfs::Error<nvme::Error>),
     GPTError(gpt::Error<nvme::Error>),
-    BadArgs,
+    BadArgs(String),
     PartitionNotFound,
+    BadEd25519Signature(ed25519_dalek::ed25519::Error),
+    BadEd25519PublicKey(ed25519_dalek::pkcs8::spki::Error),
+    BadPublicKeyUtf8EncodingError(alloc::string::FromUtf8Error),
+    BadPublicKeyBase64EncodingError(base64::DecodeError),
+    UnsupportedKeyType,
     Unknown,
 }
 
@@ -31,13 +53,71 @@ impl From<gpt::Error<nvme::Error>> for Error {
     }
 }
 
+impl From<alloc::string::FromUtf8Error> for Error {
+    fn from(err: alloc::string::FromUtf8Error) -> Error {
+        Error::BadPublicKeyUtf8EncodingError(err)
+    }
+}
+
+impl From<base64::DecodeError> for Error {
+    fn from(err: base64::DecodeError) -> Error {
+        Error::BadPublicKeyBase64EncodingError(err)
+    }
+}
+
+impl From<ed25519_dalek::ed25519::Error> for Error {
+    fn from(err: ed25519_dalek::ed25519::Error) -> Error {
+        Error::BadEd25519Signature(err)
+    }
+}
+
+impl From<ed25519_dalek::pkcs8::spki::Error> for Error {
+    fn from(err: ed25519_dalek::pkcs8::spki::Error) -> Error {
+        Error::BadEd25519PublicKey(err)
+    }
+}
+
+
+fn verify_signature(image_buf: &Vec<u8>, sig_buf: &[u8], pubkey_type: &KeyType, pubkey: &str) -> Result<(), Error> {
+    match pubkey_type {
+        KeyType::Ed25519 => verify_ed25519_signature(image_buf, sig_buf, pubkey)?,
+    };
+    Ok(())
+}
+
+fn verify_ed25519_signature(image_buf: &Vec<u8>, sig_buf: &[u8], pubkey: &str) -> Result<(), Error> {
+    let key = ed25519_dalek::VerifyingKey::from_public_key_pem(pubkey)?;
+    let signature = ed25519_dalek::Signature::from_slice(sig_buf)?;
+    key.verify(image_buf, &signature)?;
+    Ok(())
+}
+
+fn read_file(fs: &FileSystem<nvme::NVMEStorage>, path: &str) -> Result<Vec<u8>, Error> {
+    println!("Reading: {}", path);
+    let mut file = fs.root_dir().open_file(path)?;
+
+    let size = file.seek(SeekFrom::End(0))? as usize;
+    file.seek(SeekFrom::Start(0))?;
+
+    println!("File size: {}", size);
+
+    let mut buf: Vec<u8> = vec![0; size];
+    let mut slice = &mut buf[..];
+    while !slice.is_empty() {
+        let read = file.read(slice)?;
+        slice = &mut slice[read..];
+    }
+    println!("File read successfully");
+    Ok(buf)
+}
+
 fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
     println!("Chainloading {}", spec);
 
     let mut args = spec.split(';');
 
-    let uuid = Uuid::parse_str(args.next().ok_or(Error::BadArgs)?).or(Err(Error::BadArgs))?;
-    let path = args.next().ok_or(Error::BadArgs)?;
+    let uuid = Uuid::parse_str(args.next().ok_or(Error::BadArgs("expected uuid".into()))?).or(Err(Error::BadArgs("failed to parse uuid string".into())))?;
+    let path = args.next().ok_or(Error::BadArgs("expected storage device path".into()))?;
 
     let part = {
         let storage = nvme::NVMEStorage::new(1, 0);
@@ -58,22 +138,22 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
     let opts = FsOptions::new().update_accessed_date(false);
 
     let fs = FileSystem::new(storage, opts)?;
-    let mut file = fs.root_dir().open_file(path)?;
 
-    let size = file.seek(SeekFrom::End(0))? as usize;
-    file.seek(SeekFrom::Start(0))?;
+    let image_buf = read_file(&fs, &path)?;
 
-    println!("File size: {}", size);
 
-    let mut buf: Vec<u8> = vec![0; size];
-    let mut slice = &mut buf[..];
-    while !slice.is_empty() {
-        let read = file.read(slice)?;
-        slice = &mut slice[read..];
+    let enforce_secureboot = args.next();
+    if enforce_secureboot.is_some(){
+        if enforce_secureboot.ok_or(Error::BadArgs("should be impossible".into()))? != "secureboot" {
+            return Err(Error::BadArgs("expected the secureboot flag, instead found".into()))
+        }
+        let pubkey_type = KeyType::from(args.next().ok_or(Error::BadArgs("expected to read secureboot keytype".into()))?)?;
+        let pubkey = String::from_utf8(BASE64_STANDARD.decode(args.next().ok_or(Error::BadArgs("expected to read secureboot public key".into()))?)?)?;
+        let sig_buf = read_file(&fs, format!("{path}.sig").as_ref())?;
+        verify_signature(&image_buf, &sig_buf, &pubkey_type, &pubkey)?;
     }
-    println!("File read successfully");
 
-    Ok(buf)
+    Ok(image_buf)
 }
 
 #[no_mangle]
