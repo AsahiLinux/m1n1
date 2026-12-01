@@ -663,6 +663,9 @@ class ADTNode:
         attr = attr.replace("--", "_")
         del self._properties[attr]
 
+    def gettype(self, name, default=(None, False)):
+        return self._types.get(name, default)
+
     def getprop(self, name, default=None):
         return self._properties.get(name, default)
 
@@ -688,7 +691,7 @@ class ADTNode:
             raise AttributeError("#interrupt-cells")
 
     def _fmt_prop(self, k, v):
-        t, is_template = self._types.get(k, (None, False))
+        t, is_template = self.gettype(k)
         if is_template:
             return f"<< {v} >>"
         elif isinstance(v, ListContainer):
@@ -784,7 +787,7 @@ class ADTNode:
     def tostruct(self):
         properties = []
         for k,v in itertools.chain(self._properties.items()):
-            t, is_template = self._types.get(k, (None, False))
+            t, is_template = self.gettype(k)
             value = build_prop(self._path, k, v, t=t)
             properties.append({
                 "name": k,
