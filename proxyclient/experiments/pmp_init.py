@@ -214,7 +214,7 @@ class PMPEp(ASCBaseEndpoint):
                 i += 1
             name = name[:i].decode()
             self.log(f"Reading prop {name}")
-            data = getattr(u.adt["/arm-io/pmp/iop-pmp-nub"], name, None)
+            data = u.adt["/arm-io/pmp/iop-pmp-nub"].getprop(name)
             if data is None:
                 self.log("unknown property")
                 size = 0
@@ -224,6 +224,9 @@ class PMPEp(ASCBaseEndpoint):
                         data = struct.pack("<Q", data)
                     else:
                         data = struct.pack("<I", data)
+                if not isinstance(data, bytes):
+                    t, _ = u.adt["/arm-io/pmp/iop-pmp-nub"].gettype(name)
+                    data = t.build(data)
                 self.asc.iowrite(self.buf_ptr, data)
                 size = len(data)
         self.ioregs.append(size)
@@ -244,12 +247,6 @@ class PMPClient(StandardASC, AOPBase):
         AOPBase.__init__(self, u)
         super().__init__(u, asc_base, dart)
         self.dart = dart
-
-pmp_ptd_range = u.adt['/arm-io/pmp/iop-pmp-nub'].ptd_range
-pmp_ptd_range_map = {}
-for i in range(len(pmp_ptd_range) // 32):
-    id, offset, _, name = struct.unpack('<II8s16s', pmp_ptd_range[i*32:(i+1)*32])
-    pmp_ptd_range_map[name.strip(b'\x00')] = offset
 
 pmp_bits = {dev.name: dev.id1 - 1 for dev in u.adt['/arm-io/pmgr'].devices if dev.id1 != 0}
 
@@ -277,7 +274,8 @@ else:
     print("FIXME: put the correct pmgr PMS_PTS_PTD reg for your machine here")
     exit(1)
 
-tgt_wr = pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 8 + 0x10000
+tgt_wr = [p.offset for p in u.adt['/arm-io/pmp/iop-pmp-nub'].ptd_range if
+          p.name == 'SOC-DEV-PS-REQ'][0] * 8 + 0x10000
 enable_val = 0
 for dev in enable_devices:
     enable_val |= 1 << pmp_bits[dev]

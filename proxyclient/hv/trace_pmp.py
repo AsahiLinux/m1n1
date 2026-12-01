@@ -133,11 +133,7 @@ iomon_args.readmem = readmem_phys
 #iomon_args.add(*u.adt["/arm-io/pmp"].get_reg(2))
 #iomon_args.poll()
 
-pmp_ptd_range = u.adt['/arm-io/pmp/iop-pmp-nub'].ptd_range
-pmp_ptd_range_map = {}
-for i in range(len(pmp_ptd_range) // 32):
-    id, offset, _, name = struct.unpack('<II8s16s', pmp_ptd_range[i*32:(i+1)*32])
-    pmp_ptd_range_map[name.strip(b'\x00')] = offset
+pmp_ptd_range_map = {p.name: p.offset for p in dt['/arm-io/pmp/iop-pmp-nub'].ptd_range}
 
 class R_PmpStatus(Register64):
     READY = 0
@@ -148,13 +144,13 @@ print(pmp_bits)
 R_StatusMap = type('R_StatusMap', (Register64,), pmp_bits)
 
 class PMPRegs(RegMap):
-    DEV_STATUS_TGT_RD = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 16), R_StatusMap
-    DEV_STATUS_TGT_UNK = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 16 + 8), Register64
-    DEV_STATUS_TGT_WR = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 8 + 0x10000), R_StatusMap
-    DEV_STATUS_ACT = (pmp_ptd_range_map[b'SOC-DEV-PS-ACK'] * 16), R_StatusMap
-    DEV_STATUS_ACT_UNK = (pmp_ptd_range_map[b'SOC-DEV-PS-ACK'] * 16 + 8), Register64
-    PMP_STATUS = (pmp_ptd_range_map[b'PMP-STATUS'] * 16), R_PmpStatus
-    PMP_STATUS_UNK = (pmp_ptd_range_map[b'PMP-STATUS'] * 16 + 8), Register64
+    DEV_STATUS_TGT_RD = (pmp_ptd_range_map['SOC-DEV-PS-REQ'] * 16), R_StatusMap
+    DEV_STATUS_TGT_UNK = (pmp_ptd_range_map['SOC-DEV-PS-REQ'] * 16 + 8), Register64
+    DEV_STATUS_TGT_WR = (pmp_ptd_range_map['SOC-DEV-PS-REQ'] * 8 + 0x10000), R_StatusMap
+    DEV_STATUS_ACT = (pmp_ptd_range_map['SOC-DEV-PS-ACK'] * 16), R_StatusMap
+    DEV_STATUS_ACT_UNK = (pmp_ptd_range_map['SOC-DEV-PS-ACK'] * 16 + 8), Register64
+    PMP_STATUS = (pmp_ptd_range_map['PMP-STATUS'] * 16), R_PmpStatus
+    PMP_STATUS_UNK = (pmp_ptd_range_map['PMP-STATUS'] * 16 + 8), Register64
 
 
 if u.adt['/arm-io'].compatible[0].startswith(('arm-io,t600', 'arm-io,t602')):
