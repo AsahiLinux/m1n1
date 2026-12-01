@@ -20,6 +20,7 @@
 #include "memory.h"
 #include "pcie.h"
 #include "pmgr.h"
+#include "pwm.h"
 #include "sep.h"
 #include "sio.h"
 #include "smp.h"
@@ -48,6 +49,8 @@ static size_t initrd_size = 0;
 static char *chosen_params[MAX_CHOSEN_PARAMS][2];
 static char *uboot_config[MAX_UBOOT_CONFIGS][2];
 
+static int kbd_backlight = 20;
+
 extern const char *const m1n1_version;
 
 int dt_set_gpu(void *dt);
@@ -66,6 +69,18 @@ int dt_set_gpu(void *dt);
         ret = -1;                                                                                  \
         goto err;                                                                                  \
     } while (0)
+
+int kboot_set_kbd_backlight(const char *value)
+{
+    long percent = atol(value);
+
+    if (percent < 0 || percent > 100)
+        bail("kboot: Invalid keyboard backlight brightness \"%s\"\n", value);
+
+    kbd_backlight = percent;
+
+    return 0;
+}
 
 void get_notchless_fb(u64 *fb_base, u64 *fb_height)
 {
@@ -931,6 +946,8 @@ static int dt_set_ipd(void)
         printf("ADT: no keyboard found\n");
         return 0;
     }
+
+    pwm_set_kbd_backlight(kbd_backlight);
 
     u32 len;
     const u8 *kblang = adt_getprop(adt, ipd, "kblang-calibration", &len);
