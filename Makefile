@@ -175,6 +175,7 @@ OBJECTS := \
 	pcie.o \
 	pmgr.o \
 	proxy.o \
+	pwm.o \
 	ringbuffer.o \
 	rtkit.o \
 	sart.o \
