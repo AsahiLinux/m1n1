@@ -92,30 +92,11 @@ else
     gzip -c <"$kernel" >>"$TMPDIR/m1n1-linux.bin"
 fi
 
-if [ -n "$initramfs" ]; then
-    initramfs_size=$(stat --printf='%s' "$initramfs")
-    if [ -n "${modules_initramfs}" ]; then
-        initramfs_size="${initramfs_size} + $(stat --printf='%s' "${modules_initramfs}")"
-    fi
-
-    python3 - << EOF >>"$TMPDIR/m1n1-linux.bin"
-import os, sys
-
-magic = b'm1n1_initramfs'
-size = int(${initramfs_size}).to_bytes(4, byteorder='little')
-os.write(sys.stdout.fileno(), magic + size)
-EOF
-
-    cat "$initramfs" >>"$TMPDIR/m1n1-linux.bin"
-    if [ -n "${modules_initramfs}" ]; then
-        echo "Appending modules-cpio-pkg ${modules_initramfs}"
-        cat "${modules_initramfs}" >>"$TMPDIR/m1n1-linux.bin"
-    fi
-fi
-
 echo "Chainloading to updated m1n1..."
 python3 "$base"/chainload.py -r "$base"/../../build/m1n1.bin
 echo "Starting guest..."
 exec python3 "$base"/run_guest.py \
     -c "load_system_map('$kernel_base/System.map')" "$@" \
+    ${initramfs:+--append-initramfs} ${initramfs} \
+    ${modules_initramfs:+--append-initramfs} ${modules_initramfs} \
     -r "$TMPDIR/m1n1-linux.bin"
