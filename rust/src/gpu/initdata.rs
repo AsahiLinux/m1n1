@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(clippy::unusual_byte_groupings)]
 
+use asahi_adt::ffi::ADTHandle;
+use asahi_adt::{ADTNode, ADT};
 use versions::versions;
 
 use super::hw;
 use super::raw;
 use super::types::*;
-use crate::adt::{self, ADTNode};
 use crate::f32;
 use crate::float::F32;
 use crate::gpu::hw::{DynConfig, GpuIdConfig, HwConfig, PState};
@@ -692,14 +693,12 @@ pub struct CAuxPerfState {
     freq: u64,
 }
 
-fn chip_hwcfg() -> Option<&'static HwConfig> {
+fn chip_hwcfg(adt: &ADT) -> Option<&'static HwConfig> {
     let chp_id = unsafe { chip_id };
-    let is_studio = match ADTNode::root() {
-        Ok(node) => {
-            let prime_compat = node.compatible(0).unwrap_or("");
-            prime_compat == "J375cAP" || prime_compat == ("J475cAP")
-        }
-        _ => false,
+    let is_studio = {
+        let node = adt.root();
+        let prime_compat = node.compatible(0).unwrap_or("");
+        prime_compat == "J375cAP" || prime_compat == ("J475cAP")
     };
     Some(match chp_id {
         0x8103 => &hw::t8103::HWCONFIG,
@@ -731,13 +730,15 @@ fn chip_hwcfg() -> Option<&'static HwConfig> {
 
 #[no_mangle]
 pub unsafe extern "C" fn rust_gpu_initdata_size(
+    adt: *const ADTHandle,
     compat_maj: u32,
     compat_min: u32,
     data_a: *mut usize,
     data_b: *mut usize,
     globals: *mut usize,
 ) -> i32 {
-    let hwcfg = if let Some(h) = chip_hwcfg() {
+    let adt = unsafe { &*adt };
+    let hwcfg = if let Some(h) = chip_hwcfg(&adt) {
         h
     } else {
         return -1;
@@ -817,39 +818,40 @@ unsafe fn read32(ptr: u64) -> u32 {
 
 #[no_mangle]
 pub unsafe extern "C" fn rust_fill_gpu_initdata(
+    adt: *const ADTHandle,
     ins: *const InitdataInputs,
     data_a: *mut c_void,
     data_b: *mut c_void,
     globals: *mut c_void,
 ) -> i32 {
+    let adt = unsafe { &*adt };
     let ins = unsafe { &*ins };
-    let hwcfg = if let Some(h) = chip_hwcfg() {
+    let hwcfg = if let Some(h) = chip_hwcfg(&adt) {
         h
     } else {
         return -1;
     };
-    let mut sgx_trace = [None; 8];
-    let sgx = match ADTNode::from_path_trace("/arm-io/sgx", Some(&mut sgx_trace)) {
-        Ok(sgx) => sgx,
+    let sgx_trace = match adt.node_path_trace("/arm-io/sgx") {
+        Ok(sgx_trace) => sgx_trace,
         Err(e) => {
             println!("ADT: GPU: Failed to get sgx {:?}", e);
             return -1;
         }
     };
-    let gpu_base = match adt::get_reg_container(&sgx_trace, "reg", 0) {
+    let gpu_base = match sgx_trace.get_reg("reg", 0) {
         Ok(reg) => reg.0,
         Err(e) => {
             println!("ADT: GPU: Failed to get gpu base {:?}", e);
             return -1;
         }
     };
+    let sgx: ADTNode<'_> = sgx_trace.into();
     // SAFETY: reading gpu registers here
     let id_version = unsafe { read32(gpu_base + 0xd04000) };
     let num_cores = unsafe { read32(gpu_base + 0xd04010) } & 0xff;
     let gpu_rev_raw = (id_version >> 8) & 0xff;
-    let compatible = ADTNode::root()
-        .and_then(|r| Ok(r.compatible(0)))
-        .unwrap_or(None);
+    let root = adt.root();
+    let compatible = root.compatible(0);
     let base_pstate = match compatible {
         /* ADT has no "gpu-perf-base-pstate", use 3 as the downstream Linux DT */
         Some("J274AP") => 3,

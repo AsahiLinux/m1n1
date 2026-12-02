@@ -14,7 +14,9 @@
 
 u64 boot_args_addr;
 struct boot_args cur_boot_args;
-void *adt;
+
+struct adt_handle adt_handle;
+void *adt = &adt_handle;
 
 struct rela_entry {
     uint64_t off, type, addend;
@@ -168,8 +170,9 @@ void _start_c(void *boot_args, void *base)
     boot_args_addr = (u64)boot_args;
     memcpy(&cur_boot_args, boot_args, sizeof(cur_boot_args));
 
-    adt =
+    adt_handle.base =
         (void *)(((u64)cur_boot_args.devtree) - cur_boot_args.virt_base + cur_boot_args.phys_base);
+    adt_handle.size = (u64)cur_boot_args.devtree_size;
 
 #ifndef BRINGUP
     int node = adt_path_offset(adt, "/cpus");

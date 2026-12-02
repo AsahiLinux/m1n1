@@ -38,7 +38,7 @@ struct aux_perf_states {
     struct aux_perf_state states[];
 };
 
-int32_t rust_gpu_initdata_size(uint32_t compat_maj, uint32_t compat_min, size_t *data_a,
+int32_t rust_gpu_initdata_size(void *adt, uint32_t compat_maj, uint32_t compat_min, size_t *data_a,
                                size_t *data_b, size_t *globals);
 
 struct initdata_inputs {
@@ -58,7 +58,7 @@ struct initdata_inputs {
     uint32_t compat_min;
 };
 
-int32_t rust_fill_gpu_initdata(struct initdata_inputs *ins, void *data_a, void *data_b,
+int32_t rust_fill_gpu_initdata(void *adt, struct initdata_inputs *ins, void *data_a, void *data_b,
                                void *globals);
 
 static int get_core_counts(u32 *count, u32 nclusters, u32 ncores)
@@ -725,7 +725,7 @@ int dt_set_gpu(void *dt)
     firmware_set_fdt(dt, gpu, "apple,firmware-abi", compat);
 
     size_t data_a_size, data_b_size, globals_size;
-    if (rust_gpu_initdata_size(compat->num[0], compat->num[1], &data_a_size, &data_b_size,
+    if (rust_gpu_initdata_size(adt, compat->num[0], compat->num[1], &data_a_size, &data_b_size,
                                &globals_size) == -1)
         return -1;
 
@@ -761,7 +761,7 @@ int dt_set_gpu(void *dt)
         .compat_maj = compat->num[0],
         .compat_min = compat->num[1],
     };
-    if (rust_fill_gpu_initdata(&ins, data_a, data_b, globals) == -1)
+    if (rust_fill_gpu_initdata(adt, &ins, data_a, data_b, globals) == -1)
         return -1;
 
     if (dt_set_resvmem(dt, "/reserved-memory/hw-cal-a", (u64)data_a, ALIGN_UP(data_a_size, SZ_16K)))

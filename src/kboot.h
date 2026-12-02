@@ -27,6 +27,6 @@ int kboot_prepare_dt(void *fdt);
 int kboot_boot(void *kernel);
 
 // from rust/usb4.rs
-u64 rust_usb4_router_uuid(void);
+u64 rust_usb4_router_uuid(void *adt);
 
 #endif
