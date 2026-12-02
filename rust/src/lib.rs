@@ -10,7 +10,6 @@
 #[macro_use]
 extern crate alloc;
 
-pub mod adt;
 #[cfg(feature = "chainload")]
 pub mod apfs;
 #[cfg(feature = "chainload")]
