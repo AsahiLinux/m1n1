@@ -20,6 +20,9 @@
 # Add an arbitrary property to /chosen in the device tree
 #chosen.foo=bar
 
+# Set the keyboard backlight brightness to 50% (Macbook only)
+#kbd-backlight=50
+
 # Vulnerability mitigations
 # Available options:
 # - gofetch: Mitigate the GoFetch vulnerability (disable the DMP systemwide)

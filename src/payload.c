@@ -12,6 +12,7 @@
 #include "heapblock.h"
 #include "kboot.h"
 #include "mitigations.h"
+#include "pwm.h"
 #include "smp.h"
 #include "utils.h"
 
@@ -201,6 +202,8 @@ static bool check_var(u8 **p)
         chainload_spec = val;
     } else if (IS_VAR("display=")) {
         display_configure(val);
+    } else if (IS_VAR("kbd-backlight=")) {
+        kboot_set_kbd_backlight(val);
     } else if (IS_VAR("mitigations=")) {
         mitigations_configure(val);
     } else if (IS_VAR("tso=")) {
