@@ -118,4 +118,5 @@ python3 "$base"/chainload.py -r "$base"/../../build/m1n1.bin
 echo "Starting guest..."
 exec python3 "$base"/run_guest.py \
     -c "load_system_map('$kernel_base/System.map')" "$@" \
+    --heap $(( $(stat -c '%s' "$TMPDIR/m1n1-linux.bin") / (1024  * 1024) + 65)) \
     -r "$TMPDIR/m1n1-linux.bin"
