@@ -138,7 +138,6 @@ HV_OBJECTS := $(patsubst %,hv/%, \
 	hv_wdt.o)
 
 OBJECTS := \
-	adt.o \
 	afk.o \
 	aic.o \
 	asc.o \

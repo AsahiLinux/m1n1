@@ -15,6 +15,7 @@ fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "4eccb50d011146fbe
 sha1_smol = { version = "1.0.1" }
 uuid = { version = "1.23", default-features = false, optional = true }
 versions = { path = "./versions" }
+asahi-adt = { version = "0.2", features = [ "ffi" ] }
 
 [features]
 chainload = ["dep:fatfs", "dep:uuid"]
