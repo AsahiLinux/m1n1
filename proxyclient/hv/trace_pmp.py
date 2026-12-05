@@ -5,6 +5,7 @@ from m1n1.utils import *
 from m1n1.constructutils import *
 from m1n1.proxyutils import RegMonitor
 
+from construct import *
 import sys
 import struct
 
@@ -133,12 +134,6 @@ iomon_args.readmem = readmem_phys
 #iomon_args.add(*u.adt["/arm-io/pmp"].get_reg(2))
 #iomon_args.poll()
 
-pmp_ptd_range = u.adt['/arm-io/pmp/iop-pmp-nub'].ptd_range
-pmp_ptd_range_map = {}
-for i in range(len(pmp_ptd_range) // 32):
-    id, offset, _, name = struct.unpack('<II8s16s', pmp_ptd_range[i*32:(i+1)*32])
-    pmp_ptd_range_map[name.strip(b'\x00')] = offset
-
 class R_PmpStatus(Register64):
     READY = 0
 
@@ -147,15 +142,34 @@ print(pmp_bits)
 
 R_StatusMap = type('R_StatusMap', (Register64,), pmp_bits)
 
-class PMPRegs(RegMap):
-    DEV_STATUS_TGT_RD = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 16), R_StatusMap
-    DEV_STATUS_TGT_UNK = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 16 + 8), Register64
-    DEV_STATUS_TGT_WR = (pmp_ptd_range_map[b'SOC-DEV-PS-REQ'] * 8 + 0x10000), R_StatusMap
-    DEV_STATUS_ACT = (pmp_ptd_range_map[b'SOC-DEV-PS-ACK'] * 16), R_StatusMap
-    DEV_STATUS_ACT_UNK = (pmp_ptd_range_map[b'SOC-DEV-PS-ACK'] * 16 + 8), Register64
-    PMP_STATUS = (pmp_ptd_range_map[b'PMP-STATUS'] * 16), R_PmpStatus
-    PMP_STATUS_UNK = (pmp_ptd_range_map[b'PMP-STATUS'] * 16 + 8), Register64
+pmp_nub = u.adt['/arm-io/pmp/iop-pmp-nub']
+soc_dev = pmp_nub.soc_device
+regs = {}
+for p in pmp_nub.ptd_range:
+    match p.name:
+        case 'SOC-DEV-PS-REQ': t = R_StatusMap
+        case 'PMP-STATUS': t = R_PmpStatus
+        case _: t = Register64
 
+    match p.name:
+        case 'SOC-DEV-DVFS': nmap = [d.name for d in soc_dev if d.dvfs]
+        case 'SOC-DEV-BWR': nmap = [d.name for d in soc_dev if d.bw_req]
+        case _: nmap = None
+
+    for i in range(p.count):
+        if nmap:
+            subname = nmap[i] if i < len(nmap) else f"_{i}_UNK"
+        else:
+            subname = str(i)
+
+        # 128-bit register?
+        rd_off = p.offset * 16 + i * 16
+        regs[f'{p.name}.{subname}.0.RD'] = rd_off, t
+        regs[f'{p.name}.{subname}.1.RD'] = rd_off + 8, t
+
+        regs[f'{p.name}.{subname}.WR'] = 0x10000 + p.offset * 8 + i * 8, t
+
+PMPRegs = type("PMPRegs", (RegMap,), regs)
 
 if u.adt['/arm-io'].compatible[0].startswith(('arm-io,t600', 'arm-io,t602')):
     pmp_base = 0x28e3c0000

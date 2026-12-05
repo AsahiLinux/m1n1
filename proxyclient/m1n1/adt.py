@@ -146,6 +146,24 @@ PMGREvents = SafeGreedyRange(Struct(
     "name" / PaddedString(16, "ascii"),
 ))
 
+PMPSoCDevice = SafeGreedyRange(Struct(
+    "id" / Hex(Int32ul),
+    "name1" / PaddedString(4, "ascii"),
+    "unk" / Array(9, Hex(Int32ul)),
+    "dvfs" / Hex(Int32ul),
+    "bw_req" / Hex(Int32ul),
+    "_const" / Array(16, Const(0, Int32ul)),
+    "name" / PaddedString(8, "ascii")
+))
+
+PMPPTDRange = SafeGreedyRange(Struct(
+    "id" / Hex(Int32ul),
+    "offset" / Hex(Int32ul),
+    "count" / Hex(Int32ul), # -1 ?
+    "unk" / Hex(Int32ul),
+    "name" / PaddedString(16, "ascii")
+))
+
 GPUPerfState = Struct(
     "freq" / Int32ul,
     "volt" / Int32ul,
@@ -386,6 +404,12 @@ DEV_PROPERTIES = {
         "*": {
             "apcie-*-tunables": GreedyRange(TunableLocal),
         }
+    },
+    "iop-pmp-nub": {
+        "*": {
+            "soc-device": PMPSoCDevice,
+            "ptd-range": PMPPTDRange,
+        },
     },
 }
 
@@ -663,6 +687,9 @@ class ADTNode:
         attr = attr.replace("--", "_")
         del self._properties[attr]
 
+    def gettype(self, name, default=(None, False)):
+        return self._types.get(name, default)
+
     def getprop(self, name, default=None):
         return self._properties.get(name, default)
 
@@ -688,7 +715,7 @@ class ADTNode:
             raise AttributeError("#interrupt-cells")
 
     def _fmt_prop(self, k, v):
-        t, is_template = self._types.get(k, (None, False))
+        t, is_template = self.gettype(k)
         if is_template:
             return f"<< {v} >>"
         elif isinstance(v, ListContainer):
@@ -784,7 +811,7 @@ class ADTNode:
     def tostruct(self):
         properties = []
         for k,v in itertools.chain(self._properties.items()):
-            t, is_template = self._types.get(k, (None, False))
+            t, is_template = self.gettype(k)
             value = build_prop(self._path, k, v, t=t)
             properties.append({
                 "name": k,
