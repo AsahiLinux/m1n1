@@ -2127,7 +2127,7 @@ static struct disp_mapping disp_reserved_regions_t600x[] = {
 static struct disp_mapping dcpext_reserved_regions_t600x[MAX_DCPEXT][2] = {
     {
         {"region-id-73", "dcpext0_data", true, false, false},
-        {"region-id-74", "", true, false, false},
+        {"region-id-74", "region74", true, false, false},
     },
     {
         {"region-id-88", "dcpext1_data", true, false, false},
