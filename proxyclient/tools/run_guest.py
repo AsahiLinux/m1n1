@@ -23,6 +23,7 @@ parser.add_argument('--strip-node', action="append", default=[], metavar='SUBSTR
 parser.add_argument('-r', '--raw', action="store_true")
 parser.add_argument('-E', '--entry-point', action="store", type=int, help="Entry point for the raw image", default=0x800)
 parser.add_argument('-a', '--append-payload', type=pathlib.Path, action="append", default=[])
+parser.add_argument('-i', '--append-initramfs', type=pathlib.Path, action="append", default=[])
 parser.add_argument('--sptm-mode', choices=("none", "emulation", "nested"), default="none",
                     help='SPTM mode: none when no SPTM guest is used, emulation for SPRR/GXF emulation.')
 parser.add_argument('--sprr-pool-size', type=int, default=2048, metavar='MiB',
@@ -78,7 +79,16 @@ def sptm_mode_arg(val):
     raise ValueError()
 args.sptm_mode = sptm_mode_arg(args.sptm_mode)
 
-u = ProxyUtils(p, heap_size = 128 * 1024 * 1024,
+heap_mb = 128
+
+initramfs_size = 0
+if args.append_initramfs:
+    for initramfs in args.append_initramfs:
+        initramfs_size += initramfs.stat().st_size
+    # reduced base heap size with known initramfs size
+    heap_mb = 64 + 1 + (initramfs_size // (1024 * 1024))
+
+u = ProxyUtils(p, heap_size = heap_mb * 1024 * 1024,
                m1n1_heap = 128 * 1024 * 1024)
 
 # Setup counter redirect / AHCR_EL2 as expected by macOS for macho payloads
@@ -145,6 +155,18 @@ if args.append_payload:
     concat.write(payload.read())
     for part in args.append_payload:
         concat.write(part.open("rb").read())
+    concat.seek(0)
+    payload = concat
+
+if args.append_initramfs:
+    concat = BytesIO()
+    concat.write(payload.read())
+
+    concat.write(b'm1n1_initramfs')
+    concat.write(initramfs_size.to_bytes(4, byteorder='little'))
+
+    for initramfs in args.append_initramfs:
+        concat.write(initramfs.open("rb").read())
     concat.seek(0)
     payload = concat
 
