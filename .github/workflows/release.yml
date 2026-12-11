@@ -92,6 +92,11 @@ jobs:
           make CROSS_COMPILE=aarch64-linux-gnu- apple_m1_defconfig
           make CROSS_COMPILE=aarch64-linux-gnu- ARCH=arm -k -j2
 
+      - name: Archive u-boot-nodtb.bin
+        uses: actions/upload-artifact@v7
+        with:
+          path: u-boot/u-boot-nodtb.bin
+
       - name: Create m1n1 uefi only boot.bin
         run: |
           mkdir -p out/esp/m1n1/
