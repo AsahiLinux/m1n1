@@ -7,6 +7,13 @@
 
 extern void *adt;
 
+struct adt_handle {
+    void *base;
+    size_t size;
+};
+
+extern struct adt_handle adt_handle;
+
 struct adt_property {
     char name[32];
     u32 size;
@@ -18,12 +25,9 @@ struct adt_node_hdr {
     u32 child_count;
 };
 
-#define ADT_PROP(adt, offset) ((const struct adt_property *)(((u8 *)(adt)) + (offset)))
+#define ADT_PROP(adt, offset) ((const struct adt_property *)(((u8 *)(adt_handle.base)) + (offset)))
 
 /* This API is designed to match libfdt's read-only API */
-
-/* Required for Rust until we move xnuboot across */
-u32 adt_get_size(void);
 
 /* Basic sanity check */
 int adt_check_header(const void *adt);

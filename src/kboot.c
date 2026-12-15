@@ -1300,7 +1300,7 @@ const char *acio_compatibles[] = {
 
 static int dt_set_acio_tunables(void)
 {
-    u64 router_uuid = rust_usb4_router_uuid();
+    u64 router_uuid = rust_usb4_router_uuid(adt);
 
     if (!router_uuid)
         bail("ADT: unable to generate USB4 router UUID\n");
@@ -2914,9 +2914,9 @@ struct iodev iodev_log = {
 static int dt_setup_mtd_phram(void)
 {
     char node_name[64];
-    snprintf(node_name, sizeof(node_name), "flash@%lx", (u64)adt);
+    snprintf(node_name, sizeof(node_name), "flash@%lx", (u64)adt_handle.base);
 
-    int node = dt_get_or_add_reserved_mem(node_name, "phram", false, (u64)adt,
+    int node = dt_get_or_add_reserved_mem(node_name, "phram", false, (u64)adt_handle.base,
                                           ALIGN_UP(cur_boot_args.devtree_size, SZ_16K));
 
     if (node > 0) {
