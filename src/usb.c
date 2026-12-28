@@ -270,7 +270,7 @@ static int hpm_idx(char *hpm_path)
     return idx;
 }
 
-static bool usb_init_match(char *hpm_path, void *)
+static bool usb_init_match(char *hpm_path, __maybe_unused void *data)
 {
     int idx = hpm_idx(hpm_path);
     // skip hpm0 depending on whether DEBUG_USB is in use or not
@@ -281,7 +281,7 @@ static bool usb_init_match(char *hpm_path, void *)
     return true;
 }
 
-static int usb_init_one(char *hpm_path, tps6598x_dev_t *tps, void *)
+static int usb_init_one(char *hpm_path, tps6598x_dev_t *tps, __maybe_unused void *data)
 {
     int idx = hpm_idx(hpm_path);
 
@@ -334,7 +334,7 @@ static bool usb_hpm_restore_irqs_match(char *hpm_path, void *state)
     return true;
 }
 
-static int usb_hpm_restore_irqs_one(char *hpm_path, tps6598x_dev_t *tps, void *)
+static int usb_hpm_restore_irqs_one(char *hpm_path, tps6598x_dev_t *tps, __maybe_unused void *data)
 {
     int idx = hpm_idx(hpm_path);
 
