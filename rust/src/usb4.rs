@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-use crate::adt::{ADTNode, AdtError};
+use asahi_adt::ffi::ADTHandle;
+use asahi_adt::{AdtError, ADT};
+
 // use crate::println;
 use sha1_smol::Sha1;
 
@@ -12,8 +14,8 @@ const DROM_UUID_SALT: [u8; 16] = [
     0x06, 0xbf, 0x07, 0x64, 0x05, 0x78, 0x4a, 0xaa, 0x85, 0xb4, 0x79, 0x08, 0x34, 0x8e, 0xe3, 0x43,
 ];
 
-fn usb4_router_uuid() -> Result<u64, AdtError> {
-    let node = ADTNode::from_path("/chosen")?;
+fn usb4_router_uuid(adt: &ADT) -> Result<u64, AdtError> {
+    let node = adt.node_path("/chosen")?;
     let unique_chip_id = node.named_prop("unique-chip-id")?.u64()?;
     let chip_id = node.named_prop("chip-id")?.u32()?;
 
@@ -67,8 +69,9 @@ fn usb4_router_uuid() -> Result<u64, AdtError> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rust_usb4_router_uuid() -> u64 {
-    match usb4_router_uuid() {
+pub unsafe extern "C" fn rust_usb4_router_uuid(adt: *const ADTHandle) -> u64 {
+    let adt = unsafe { &*adt };
+    match usb4_router_uuid(adt) {
         Ok(uuid) => uuid,
         Err(_) => 0,
     }
