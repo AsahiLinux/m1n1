@@ -11,17 +11,25 @@ use base64::prelude::*;
 use core::ffi::{c_char, c_int, c_void, CStr};
 use ed25519_dalek::{pkcs8::DecodePublicKey, Verifier};
 use fatfs::{FileSystem, FsOptions, Read, Seek, SeekFrom};
+use rsa::signature::SignatureEncoding;
+use rsa::{
+    pkcs8::DecodePublicKey as RsaDecodePublicKey,
+    sha2::{Digest, Sha512},
+    Pkcs1v15Sign,
+};
 use uuid::Uuid;
 
 #[derive(Debug)]
 pub enum KeyType {
     Ed25519,
+    RsaSha512,
 }
 
 impl KeyType {
     fn from(keytype: &str) -> Result<KeyType, Error> {
         match str::to_lowercase(keytype).as_ref() {
             "ed25519" => Ok(KeyType::Ed25519),
+            "rsasha512" => Ok(KeyType::RsaSha512),
             _ => Err(Error::UnsupportedKeyType),
         }
     }
@@ -35,10 +43,31 @@ pub enum Error {
     PartitionNotFound,
     BadEd25519Signature(ed25519_dalek::ed25519::Error),
     BadEd25519PublicKey(ed25519_dalek::pkcs8::spki::Error),
+    RsaSignatureFileError(rsa::signature::Error),
+    RsaPublicKeyError(rsa::pkcs8::spki::Error),
+    BadRsaSignature(rsa::Error),
     BadPublicKeyUtf8EncodingError(alloc::string::FromUtf8Error),
     BadPublicKeyBase64EncodingError(base64::DecodeError),
     UnsupportedKeyType,
     Unknown,
+}
+
+impl From<rsa::pkcs8::spki::Error> for Error {
+    fn from(err: rsa::pkcs8::spki::Error) -> Error {
+        Error::RsaPublicKeyError(err)
+    }
+}
+
+impl From<rsa::Error> for Error {
+    fn from(err: rsa::Error) -> Error {
+        Error::BadRsaSignature(err)
+    }
+}
+
+impl From<rsa::signature::Error> for Error {
+    fn from(err: rsa::signature::Error) -> Error {
+        Error::RsaSignatureFileError(err)
+    }
 }
 
 impl From<fatfs::Error<nvme::Error>> for Error {
@@ -85,6 +114,7 @@ fn verify_signature(
 ) -> Result<(), Error> {
     match pubkey_type {
         KeyType::Ed25519 => verify_ed25519_signature(image_buf, sig_buf, pubkey)?,
+        KeyType::RsaSha512 => verify_rsa_sha512_signature(image_buf, sig_buf, pubkey)?,
     };
     Ok(())
 }
@@ -97,6 +127,19 @@ fn verify_ed25519_signature(
     let key = ed25519_dalek::VerifyingKey::from_public_key_pem(pubkey)?;
     let signature = ed25519_dalek::Signature::from_slice(sig_buf)?;
     key.verify(image_buf, &signature)?;
+    Ok(())
+}
+
+fn verify_rsa_sha512_signature(
+    image_buf: &Vec<u8>,
+    sig_buf: &[u8],
+    pubkey: &str,
+) -> Result<(), Error> {
+    let key = rsa::RsaPublicKey::from_public_key_pem(&pubkey)?;
+    let signature = rsa::pkcs1v15::Signature::try_from(sig_buf)?;
+    let scheme = Pkcs1v15Sign::new::<Sha512>();
+    let hash = Sha512::digest(image_buf);
+    key.verify(scheme, &hash, signature.to_bytes().as_ref())?;
     Ok(())
 }
 

@@ -160,7 +160,7 @@ static void *load_kernel(void *p, size_t size)
 }
 
 #define MAX_VAR_NAME 64
-#define MAX_VAR_SIZE 1024
+#define MAX_VAR_SIZE 2048
 
 #define IS_VAR(x) !strncmp((char *)*p, x, strlen(x))
 
